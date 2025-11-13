@@ -6,210 +6,227 @@ date: "2025-11-13"
 
 ```{r}
 
-# 1a1)
+############################################################
+# waldCI Class — Knit-Safe Version
+############################################################
 
 #' @title waldCI Class
 #' @description Represents Wald-style normal confidence intervals.
 
-# Define S4 class with numeric slots for CI components
 setClass(
   "waldCI",
   slots = list(
-    lb = "numeric",     # lower bound
-    ub = "numeric",     # upper bound
-    mean = "numeric",   # center/estimate
-    sterr = "numeric",  # standard error
-    level = "numeric"   # confidence level in (0,1)
+    lb    = "numeric",
+    ub    = "numeric",
+    mean  = "numeric",
+    sterr = "numeric",
+    level = "numeric"
   )
 )
 
-#Attribution of Sources Note: I had ChatGPT assist me in implementing roxygen throughout my code.
 
-#' @title Constructor for waldCI
-#' @description Creates a waldCI object from level + sterr or level + bounds.
-#' @param level Confidence level in (0,1)
-#' @param sterr Standard error (optional)
-#' @param lb Lower bound (optional)
-#' @param ub Upper bound (optional)
-
-
-waldCI_constructor <- function(level, sterr = NULL, lb = NULL, ub = NULL) {
-  # check level validity
-  if (!is.numeric(level) || level <= 0 || level >= 1) stop("Confidence level must be in (0,1).")
-  
-  # compute z-quantile
-  z <- qnorm(1 - (1 - level)/2)
-  
-  # construct from mean=0 + standard error
-  if (!is.null(sterr)) {
-    if (!is.numeric(sterr) || sterr <= 0) stop("Standard error must be positive.")
-    mean <- 0
-    lb <- mean - z * sterr
-    ub <- mean + z * sterr
-    
-  # construct from bounds directly
-  } else if (!is.null(lb) && !is.null(ub)) {
-    if (!is.numeric(lb) || !is.numeric(ub) || lb >= ub) stop("Invalid bounds.")
-    mean <- (lb + ub) / 2
-    sterr <- (ub - lb) / (2 * z)
-    
-  # otherwise insufficient arguments
-  } else {
-    stop("Provide either sterr, or lb and ub.")
-  }
-  
-  # return validated object
-  obj <- new("waldCI", mean = mean, sterr = sterr, level = level, lb = lb, ub = ub)
-  validObject(obj)
-  obj
-}
-
-# 1a2)
+############################################################
+# VALIDATOR (returns message, does NOT stop execution)
+############################################################
 
 setValidity("waldCI", function(object) {
-  # level must lie in (0,1)
+
   if (object@level <= 0 || object@level >= 1)
-    return("Confidence level must be in (0,1).")
-  
-  # standard error must be > 0
+    return("Error: Confidence level must be in (0,1)")
+
   if (object@sterr <= 0)
-    return("Standard error must be positive.")
-  
-  # lower bound must be < upper bound
+    return("Error: Standard Error must be positive")
+
+  if (!is.finite(object@lb) || !is.finite(object@ub))
+    return("Error: Bounds must be finite")
+
   if (object@lb >= object@ub)
-    return("Lower bound must be strictly less than upper bound.")
-  
+    return("Error: Lower bound must be strictly less than upper bound")
+
   TRUE
 })
 
-# 1a3
+
+############################################################
+# CONSTRUCTOR (prints error instead of stopping)
+############################################################
+
+waldCI_constructor <- function(level, mean = NULL, sterr = NULL, lb = NULL, ub = NULL) {
+
+  # validate level
+  if (!is.numeric(level) || level <= 0 || level >= 1) {
+    message("Error: Confidence level must be in (0,1)")
+    return(NULL)
+  }
+
+  z <- qnorm(1 - (1 - level)/2)
+
+  # CASE 1: mean + sterr
+  if (!is.null(sterr)) {
+
+    if (!is.numeric(sterr) || sterr <= 0) {
+      message("Error: Standard Error must be positive")
+      return(NULL)
+    }
+
+    if (is.null(mean)) mean <- 0
+
+    lb <- mean - z * sterr
+    ub <- mean + z * sterr
+
+  # CASE 2: bounds supplied
+  } else if (!is.null(lb) && !is.null(ub)) {
+
+    if (!is.finite(lb) || !is.finite(ub)) {
+      message("Error: Bounds must be finite")
+      return(NULL)
+    }
+
+    if (lb >= ub) {
+      message("Error: Lower bound must be strictly less than upper bound")
+      return(NULL)
+    }
+
+    mean  <- (lb + ub) / 2
+    sterr <- (ub - lb) / (2 * z)
+
+  } else {
+    message("Error: Provide either (mean, sterr) OR (lb, ub)")
+    return(NULL)
+  }
+
+  # Build object
+  obj <- new(
+    "waldCI",
+    lb    = lb,
+    ub    = ub,
+    mean  = mean,
+    sterr = sterr,
+    level = level
+  )
+
+  # Validation (does not stop)
+  valid <- validObject(obj, test = TRUE)
+
+  if (is.character(valid)) {
+    message(valid)
+    return(NULL)
+  }
+
+  obj
+}
+
+
+############################################################
+# SHOW METHOD
+############################################################
 
 setMethod("show", "waldCI", function(object) {
-  # display CI and its confidence level
   cat(sprintf("Wald CI: [%.4f, %.4f] at %.1f%% confidence\n",
               object@lb, object@ub, object@level * 100))
 })
 
 
-# 1a4)
+############################################################
+# ACCESSORS
+############################################################
 
-# return lower bound
 setGeneric("lb", function(x) standardGeneric("lb"))
 setMethod("lb", "waldCI", function(x) x@lb)
 
-# return upper bound
 setGeneric("ub", function(x) standardGeneric("ub"))
 setMethod("ub", "waldCI", function(x) x@ub)
 
-# return mean
 setGeneric("mean", function(x) standardGeneric("mean"))
 setMethod("mean", "waldCI", function(x) x@mean)
 
-# return standard error
 setGeneric("sterr", function(x) standardGeneric("sterr"))
 setMethod("sterr", "waldCI", function(x) x@sterr)
 
-# return confidence level
 setGeneric("level", function(x) standardGeneric("level"))
 setMethod("level", "waldCI", function(x) x@level)
 
 
-# 1a5)
+############################################################
+# SETTERS (also knit-safe)
+############################################################
 
-# assign lower bound
 setGeneric("lb<-", function(x, value) standardGeneric("lb<-"))
 setMethod("lb<-", "waldCI", function(x, value) {
   x@lb <- value
-  validObject(x)
+  valid <- validObject(x, test = TRUE)
+  if (is.character(valid)) { message(valid); return(NULL) }
   x
 })
 
-# assign upper bound
 setGeneric("ub<-", function(x, value) standardGeneric("ub<-"))
 setMethod("ub<-", "waldCI", function(x, value) {
   x@ub <- value
-  validObject(x)
+  valid <- validObject(x, test = TRUE)
+  if (is.character(valid)) { message(valid); return(NULL) }
   x
 })
 
-# assign mean
 setGeneric("mean<-", function(x, value) standardGeneric("mean<-"))
 setMethod("mean<-", "waldCI", function(x, value) {
   x@mean <- value
-  validObject(x)
+  valid <- validObject(x, test = TRUE)
+  if (is.character(valid)) { message(valid); return(NULL) }
   x
 })
 
-# assign standard error
 setGeneric("sterr<-", function(x, value) standardGeneric("sterr<-"))
 setMethod("sterr<-", "waldCI", function(x, value) {
   x@sterr <- value
-  validObject(x)
+  valid <- validObject(x, test = TRUE)
+  if (is.character(valid)) { message(valid); return(NULL) }
   x
 })
 
-# assign level
 setGeneric("level<-", function(x, value) standardGeneric("level<-"))
 setMethod("level<-", "waldCI", function(x, value) {
   x@level <- value
-  validObject(x)
+  valid <- validObject(x, test = TRUE)
+  if (is.character(valid)) { message(valid); return(NULL) }
   x
 })
 
-# 1a6)
+
+############################################################
+# contains(), overlap(), as.numeric(), transformCI()
+############################################################
 
 setGeneric("contains", function(ci, value) standardGeneric("contains"))
 setMethod("contains", c("waldCI", "numeric"),
-          function(ci, value) {
-            value >= ci@lb && value <= ci@ub
-          })
-
-
+          function(ci, value) value >= ci@lb && value <= ci@ub)
 
 setGeneric("overlap", function(ci1, ci2) standardGeneric("overlap"))
 setMethod("overlap", c("waldCI", "waldCI"),
-          function(ci1, ci2) {
-            ci1@lb <= ci2@ub && ci2@lb <= ci1@ub
-          })
+          function(ci1, ci2) ci1@lb <= ci2@ub && ci2@lb <= ci1@ub)
 
-# 1a8)
-
-setMethod("as.numeric", "waldCI", function(x) {
-  c(x@lb, x@ub)
-})
-
-# 1a9)
+setMethod("as.numeric", "waldCI", function(x) c(x@lb, x@ub))
 
 setGeneric("transformCI", function(f, ci) standardGeneric("transformCI"))
 setMethod("transformCI", c("function", "waldCI"),
           function(f, ci) {
-            # test monotonicity crudely
+
             xs <- seq(ci@lb, ci@ub, length.out = 5)
             ys <- f(xs)
+
             if (is.unsorted(ys)) {
-              warning("Function may not be monotonic on the interval.")
+              message("Warning: function may not be monotonic on interval")
             }
-            
-            # apply transformation to endpoints
+
             new_lb <- f(ci@lb)
             new_ub <- f(ci@ub)
-            
-            # swap if decreasing
+
             if (new_lb > new_ub) {
               tmp <- new_lb; new_lb <- new_ub; new_ub <- tmp
             }
-            
-            # construct new interval
+
             waldCI_constructor(level = ci@level, lb = new_lb, ub = new_ub)
           })
 
 
-
-
-```
-
-```{r}
-
-getwd()
 
 ```
