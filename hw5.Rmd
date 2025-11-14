@@ -295,6 +295,8 @@ mean(transformCI(log, ci2))
 
 ### Part (c)
 
+# Attribution of Sources Note: Microsoft Copilot showed me tryCatch and how to use it
+
 # 1. Negative standard error
 tryCatch({
   waldCI_constructor(level = 0.95, mean = 10, sterr = -2)
@@ -328,5 +330,132 @@ tryCatch({
 tryCatch({
   level(tmp) <- 1.5
 }, error = function(e) message("Caught error: ", e$message))
+
+
+# 3)
+
+library(tidyverse)
+library(lubridate)
+library(plotly)
+
+# Load NYTimes COVID dataset
+covid_us <- read_csv(
+  "https://raw.githubusercontent.com/nytimes/covid-19-data/master/rolling-averages/us-states.csv"
+) %>%
+  mutate(date = as.Date(date))
+
+
+ # 3a)
+
+# Aggregate to national average
+covid_us_total <- covid_us %>%
+  group_by(date) %>%
+  summarise(us_cases_avg = sum(cases_avg, na.rm = TRUE))
+
+# Plotly version
+plot_3A <- covid_us_total %>%
+  plot_ly(
+    x = ~date,
+    y = ~us_cases_avg,
+    type = "scatter",
+    mode = "lines",
+    line = list(color = "brown", width = 2),
+    name = "Daily Cases (7-Day Avg)"
+  ) %>%
+  add_trace(
+    y = ~fitted(loess(us_cases_avg ~ as.numeric(date), span = 0.15)),
+    mode = "lines",
+    line = list(color = "limegreen", width = 2),
+    name = "Smoothed Trend"
+  ) %>%
+  layout(
+    title = "Major and Minor Spikes in U.S. COVID-19 Cases (7-Day Avg)",
+    xaxis = list(title = "Date"),
+    yaxis = list(title = "Average Daily Cases"),
+    hovermode = "x unified"
+  )
+
+plot_3A
+
+
+# 3b)
+
+# Identify highest and lowest states
+state_mean_rate_tbl <- covid_us %>%
+  group_by(state) %>%
+  summarise(mean_rate = mean(cases_avg_per_100k, na.rm = TRUE)) %>%
+  arrange(desc(mean_rate))
+
+high_states <- head(state_mean_rate_tbl$state, 3)
+low_states  <- tail(state_mean_rate_tbl$state, 3)
+
+compare_state_subset <- covid_us %>%
+  filter(state %in% c(high_states, low_states))
+
+# Plotly interactive graph
+plot_3B <- compare_state_subset %>%
+  plot_ly(
+    x = ~date,
+    y = ~cases_avg_per_100k,
+    color = ~state,
+    type = "scatter",
+    mode = "lines",
+    line = list(width = 2)
+  ) %>%
+  layout(
+    title = "States with Highest vs. Lowest COVID-19 Case Rates (per 100,000)",
+    xaxis = list(title = "Date"),
+    yaxis = list(title = "Cases per 100,000 (7-Day Avg)"),
+    legend = list(orientation = "h"),
+    hovermode = "x unified"
+  )
+
+plot_3B
+
+
+# 3c)
+
+# Identify earliest substantial COVID spread
+early_covid_wave <- covid_us %>%
+  filter(cases_avg >= 100) %>%
+  group_by(state) %>%
+  summarise(first_substantial_date = min(date)) %>%
+  arrange(first_substantial_date)
+
+first_5 <- early_covid_wave$state[1:5]
+
+highlight_subset <- covid_us %>%
+  filter(state %in% first_5,
+         date <= as.Date("2020-06-30"))
+
+# Interactive plotly version
+plot_3C <- covid_us %>%
+  filter(date <= as.Date("2020-06-30")) %>%
+  plot_ly(
+    x = ~date,
+    y = ~cases_avg,
+    group = ~state,
+    mode = "lines",
+    line = list(color = "lightgray"),
+    showlegend = FALSE
+  ) %>%
+  add_trace(
+    data = highlight_subset,
+    x = ~date,
+    y = ~cases_avg,
+    color = ~state,
+    mode = "lines",
+    line = list(width = 3),
+    name = ~state
+  ) %>%
+  layout(
+    title = "Early COVID-19 Spread in the U.S. (Jan–Jun 2020)",
+    xaxis = list(title = "Date"),
+    yaxis = list(title = "Daily Cases (7-Day Avg)"),
+    hovermode = "x unified",
+    legend = list(orientation = "h")
+  )
+
+plot_3C
 
 ```
